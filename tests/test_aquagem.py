@@ -8,7 +8,7 @@ from modbus_connection import (
     ModbusError,
     ModbusTimeoutError,
 )
-from modbus_connection.mock import MockModbusConnection
+from modbus_connection.mock import MockModbusConnection, MockModbusUnit
 
 from aquagem_modbus import Aquagem, FaultFlag, OperatingState
 from aquagem_modbus.const import DEFAULT_MODBUS_ID
@@ -36,7 +36,7 @@ def _pump(unit: MockModbusConnection, unit_id: int = DEFAULT_MODBUS_ID) -> Aquag
     return Aquagem(unit.for_unit(unit_id))
 
 
-def _seed_status(unit: MockModbusConnection) -> None:
+def _seed_status(unit: MockModbusUnit) -> None:
     """Seed the status block every test needs to pass setup and validate."""
     unit.holding[2001] = 0
     unit.holding[2002] = 1

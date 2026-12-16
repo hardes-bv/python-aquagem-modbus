@@ -25,7 +25,7 @@ report = await pump.async_update()
 print(pump.status.operating_state, pump.readings.running_capacity, pump.readings.power)
 
 await pump.settings.async_write_capacity(60)  # 30..100 in 5% steps
-await pump.settings.async_turn_off()         # writes 0
+await pump.settings.async_turn_off()  # writes 0
 ```
 
 Holding registers: 2001 fault word, 2002 operating state, 2003 running
