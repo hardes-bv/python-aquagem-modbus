@@ -10,7 +10,7 @@ from modbus_connection import (
 )
 from modbus_connection.mock import MockModbusConnection, MockModbusUnit
 
-from aquagem_modbus import Aquagem, FaultFlag, OperatingState
+from aquagem_modbus import Aquagem, FaultFlag
 from aquagem_modbus.const import DEFAULT_MODBUS_ID
 from aquagem_modbus.diagnostics import Diagnostics
 from aquagem_modbus.exceptions import (
@@ -51,6 +51,7 @@ async def test_fields_are_none_before_the_first_update(
     assert pump.status.faults is None
     assert pump.status.fault_active is None
     assert pump.status.operating_state is None
+    assert pump.status.running is None
     assert pump.readings.running_capacity is None
     assert pump.readings.power is None
     assert pump.settings.command is None
@@ -64,7 +65,7 @@ async def test_aquagem_update_cycle(mock_unit: MockModbusConnection) -> None:
     """Updating all components decodes every documented holding register."""
     unit = mock_unit.for_unit(DEFAULT_MODBUS_ID)
     unit.holding[2001] = (1 << 8) | (1 << 15)  # NO_WATER | PFC_PROTECTION
-    unit.holding[2002] = 1
+    unit.holding[2002] = 0x1005  # state word with pump-on bit set, like real firmware
     unit.holding[2003] = 60
     unit.holding[2004] = 450
     unit.holding[2007] = 12345  # 12.345 kWh
@@ -84,7 +85,8 @@ async def test_aquagem_update_cycle(mock_unit: MockModbusConnection) -> None:
     assert report.updated == {"status", "readings", "diagnostics", "settings"}
     assert pump.status.faults == (FaultFlag.NO_WATER | FaultFlag.PFC_PROTECTION)
     assert pump.status.fault_active is True
-    assert pump.status.operating_state is OperatingState.RUNNING
+    assert pump.status.operating_state == 0x1005  # raw state word, as on a live DM15
+    assert pump.status.running is True
     assert pump.readings.running_capacity == 60
     assert pump.readings.power == 450
     assert pump.diagnostics is not None
@@ -106,7 +108,8 @@ async def test_stopped_pump_has_no_faults(mock_unit: MockModbusConnection) -> No
     pump = Aquagem(unit)
     await pump.async_update()
 
-    assert pump.status.operating_state is OperatingState.STOPPED
+    assert pump.status.operating_state == 0
+    assert pump.status.running is False
     assert pump.status.faults == FaultFlag(0)
     assert pump.status.fault_active is False
     assert pump.readings.running_capacity == 0
@@ -218,17 +221,56 @@ async def test_validate_raises_not_an_aquagem_device_when_refused(
     assert isinstance(exc_info.value.__cause__, AquagemRefusedError)
 
 
-async def test_validate_raises_not_an_aquagem_device_on_unknown_state(
+async def test_validate_raises_not_an_aquagem_device_on_unimplemented_state(
     mock_unit: MockModbusConnection,
 ) -> None:
-    """An operating state outside 0..1 means the device is not an Aquagem pump."""
+    """The 0xFFFF sentinel in register 2002 means the device is not an Aquagem pump."""
     unit = mock_unit.for_unit(DEFAULT_MODBUS_ID)
     unit.holding[2001] = 0
-    unit.holding[2002] = 5
+    unit.holding[2002] = 0xFFFF
 
     pump = Aquagem(unit)
     with pytest.raises(NotAnAquagemDeviceError):
         await pump.async_validate()
+
+
+@pytest.mark.parametrize(
+    ("state_word", "expected_running"),
+    [
+        (0x1005, True),  # live DM15: pump on, extra status bits set
+        (0x1004, False),  # same bits but pump-on bit clear
+        (1, True),
+        (0, False),
+    ],
+)
+async def test_running_reads_bit_0_of_the_state_word(
+    mock_unit: MockModbusConnection, state_word: int, expected_running: bool
+) -> None:
+    """The running property is bit 0 of register 2002, regardless of other bits."""
+    unit = mock_unit.for_unit(DEFAULT_MODBUS_ID)
+    unit.holding[2001] = 0
+    unit.holding[2002] = state_word
+
+    pump = Aquagem(unit)
+    await pump.async_update_status()
+
+    assert pump.status.operating_state == state_word
+    assert pump.status.running is expected_running
+
+
+async def test_running_is_none_when_state_is_not_implemented(
+    mock_unit: MockModbusConnection,
+) -> None:
+    """The 0xFFFF sentinel decodes both operating_state and running as None."""
+    unit = mock_unit.for_unit(DEFAULT_MODBUS_ID)
+    unit.holding[2001] = 0
+    unit.holding[2002] = 0xFFFF
+
+    pump = Aquagem(unit)
+    await pump.async_update_status()
+
+    assert pump.status.operating_state is None
+    assert pump.status.running is None
 
 
 async def test_validate_raises_aquagem_timeout_error(

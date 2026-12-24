@@ -1,6 +1,6 @@
 """Constants and enumerations for Aquagem Modbus devices."""
 
-from enum import IntEnum, IntFlag
+from enum import IntFlag
 
 # Aquagem inverter pool pumps answer on unit ID 170 (0xAA) out of the box.
 # Units on one RS485 bus are re-addressed within 0xA0..0xBF.
@@ -12,13 +12,6 @@ OFF_COMMAND = 0
 MIN_CAPACITY = 30
 MAX_CAPACITY = 100
 CAPACITY_STEP = 5
-
-
-class OperatingState(IntEnum):
-    """Pump operating state reported in holding register 2002."""
-
-    STOPPED = 0
-    RUNNING = 1
 
 
 class FaultFlag(IntFlag):
