@@ -3,7 +3,7 @@
 from importlib.metadata import version
 
 from aquagem_modbus.aquagem import Aquagem
-from aquagem_modbus.const import DEFAULT_MODBUS_ID, FaultFlag, OperatingState
+from aquagem_modbus.const import DEFAULT_MODBUS_ID, FaultFlag
 from aquagem_modbus.exceptions import (
     AquagemConnectionError,
     AquagemError,
@@ -25,6 +25,5 @@ __all__ = [
     "AquagemTimeoutError",
     "FaultFlag",
     "NotAnAquagemDeviceError",
-    "OperatingState",
     "__version__",
 ]
